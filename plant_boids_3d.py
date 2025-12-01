@@ -93,6 +93,38 @@ def load_mesh_csv(rel_or_abs_path: str) -> list[tuple[float, float, float]]:
     return pts
 # === End L3: Mesh CSV loader ===
 
+# === L3-1: GH mesh points loader ===
+def load_mesh_points(csv_path: str) -> list[tuple[float, float, float]]:
+    """讀取牆面 mesh 點雲 CSV，回傳 List[(x, y, z)]."""
+    p = Path(csv_path)
+    if not p.is_absolute():
+        p = PROJECT_ROOT / p  # 允許 scene 內填相對路徑
+
+    pts: list[tuple[float, float, float]] = []
+    if not p.exists():
+                    print(f"[L3-1][WARN] mesh_csv 資料列無法解析：{row} | {e}")
+        return pts
+
+    try:
+        with p.open("r", encoding="utf-8") as f:
+            reader = csv.reader(f)
+            next(reader, None)  # 忽略標題列
+            for row in reader:
+                if len(row) < 3:
+                    continue
+                try:
+                    x, y, z = map(float, row[:3])
+                    pts.append((x, y, z))
+                except Exception as e:
+                    print(f"[L3-1][WARN] mesh_csv 資料列無法解析：{row} | {e}")
+    except Exception as e:
+        print(f"[L3-1][ERROR] 讀取 mesh_csv 失敗：{p} | {e}")
+        return pts
+
+    print(f"[L3-1] Loaded {len(pts)} mesh points from {p}")
+    return pts
+# === End L3-1 ===
+
 
 # -------------------
 # 工具函式（3D 向量）
@@ -443,6 +475,7 @@ class PlantModel3D(Model):
         super().__init__()
         self.p = p
         self.scene_cfg = scene_cfg
+        self.scene = scene_cfg
         self.scene_id = scene_id
 
         self.schedule = RandomActivation(self)
@@ -452,19 +485,22 @@ class PlantModel3D(Model):
         random.seed(42)
 
         # 幾何資料先存起來（之後 L3 幾何耦合會用到）
-        geom = scene_cfg.get("geometry", {})
+        geom = self.scene.get("geometry", {})
         self.climb_surfaces = geom.get("climb_surfaces", [])
         self.obstacle_meshes = geom.get("obstacles", [])
 
-        # === L3: Mesh points from CSV ===
-        # 優先從 scene geometry 裡讀 mesh_csv，如果沒有，就用預設路徑
-        mesh_csv_rel = geom.get("mesh_csv", "data/mesh/wall_mesh_vertices.csv")
-        self.mesh_points: list[tuple[float, float, float]] = load_mesh_csv(mesh_csv_rel)
-        # 之後 L3-4 / L3-5 的 mesh 行為（暴力版 / KDTree）都會用 self.mesh_points
+        # 從場景環境設定（sun_csv / mesh_csv）
+        env = self.scene.get("environment", {})
+
+        # === L3-1: Mesh points from CSV ===
+        self.mesh_points: list[tuple[float, float, float]] = []
+        mesh_csv_rel = env.get("mesh_csv")
+        if mesh_csv_rel:
+            self.mesh_points = load_mesh_points(mesh_csv_rel)
+        else:
+            print("[L3-1] environment.mesh_csv 未設定，使用空的 mesh_points。")
         # ================================
 
-        # 從場景讀環境設定（sun_csv）
-        env = scene_cfg.get("environment", {})
         sun_csv = env.get("sun_csv", "data/Sunlight_scene_01.csv")
         self.sun_series = load_sun_series(sun_csv)
         if self.sun_series:
@@ -472,7 +508,7 @@ class PlantModel3D(Model):
             self.current_sun_intensity = self.sun_series[0]["intensity"]
 
         # 用場景 params 覆蓋模型參數
-        prm = scene_cfg.get("params", {})
+        prm = self.scene.get("params", {})
         if "phototropism_wt" in prm:
             p.phototropism_wt = prm["phototropism_wt"]
             p.phototropism_strength = prm["phototropism_wt"]

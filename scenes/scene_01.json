@@ -8,6 +8,7 @@
   },
   "environment": {
     "sun_csv": "data/Sunlight_scene_01.csv",
+    "mesh_csv": "mesh/wall_mesh_points.csv",
     "wind_csv": null
   },
   "params": {
