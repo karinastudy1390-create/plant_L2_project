@@ -1,0 +1,86 @@
+solid shade_01
+  facet normal 0.0 0.0 1.0
+    outer loop
+      vertex 100.0 40.0 70.0
+      vertex 110.0 40.0 70.0
+      vertex 110.0 80.0 70.0
+    endloop
+  endfacet
+  facet normal 0.0 0.0 1.0
+    outer loop
+      vertex 100.0 40.0 70.0
+      vertex 110.0 80.0 70.0
+      vertex 100.0 80.0 70.0
+    endloop
+  endfacet
+  facet normal 0.0 0.0 -1.0
+    outer loop
+      vertex 100.0 40.0 80.0
+      vertex 100.0 80.0 80.0
+      vertex 110.0 80.0 80.0
+    endloop
+  endfacet
+  facet normal 0.0 0.0 -1.0
+    outer loop
+      vertex 100.0 40.0 80.0
+      vertex 110.0 80.0 80.0
+      vertex 110.0 40.0 80.0
+    endloop
+  endfacet
+  facet normal 0.0 1.0 0.0
+    outer loop
+      vertex 100.0 40.0 70.0
+      vertex 100.0 40.0 80.0
+      vertex 110.0 40.0 80.0
+    endloop
+  endfacet
+  facet normal 0.0 1.0 0.0
+    outer loop
+      vertex 100.0 40.0 70.0
+      vertex 110.0 40.0 80.0
+      vertex 110.0 40.0 70.0
+    endloop
+  endfacet
+  facet normal 0.0 -1.0 0.0
+    outer loop
+      vertex 100.0 80.0 70.0
+      vertex 110.0 80.0 70.0
+      vertex 110.0 80.0 80.0
+    endloop
+  endfacet
+  facet normal 0.0 -1.0 0.0
+    outer loop
+      vertex 100.0 80.0 70.0
+      vertex 110.0 80.0 80.0
+      vertex 100.0 80.0 80.0
+    endloop
+  endfacet
+  facet normal 1.0 0.0 0.0
+    outer loop
+      vertex 100.0 40.0 70.0
+      vertex 100.0 80.0 70.0
+      vertex 100.0 80.0 80.0
+    endloop
+  endfacet
+  facet normal 1.0 0.0 0.0
+    outer loop
+      vertex 100.0 40.0 70.0
+      vertex 100.0 80.0 80.0
+      vertex 100.0 40.0 80.0
+    endloop
+  endfacet
+  facet normal -1.0 0.0 0.0
+    outer loop
+      vertex 110.0 40.0 70.0
+      vertex 110.0 40.0 80.0
+      vertex 110.0 80.0 80.0
+    endloop
+  endfacet
+  facet normal -1.0 0.0 0.0
+    outer loop
+      vertex 110.0 40.0 70.0
+      vertex 110.0 80.0 80.0
+      vertex 110.0 80.0 70.0
+    endloop
+  endfacet
+endsolid shade_01

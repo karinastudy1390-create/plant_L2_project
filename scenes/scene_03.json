@@ -1,0 +1,22 @@
+{
+  "id": "scene_03",
+  "geometry": {
+    "climb_surfaces": [
+      "mesh/alley_wall_a.stl",
+      "mesh/alley_wall_b.stl"
+    ],
+    "obstacles": []
+  },
+  "environment": {
+    "sun_csv": "data/Sunlight_scene_03.csv",
+    "wind_csv": null
+  },
+  "params": {
+    "phototropism_wt": 0.5,
+    "up_strength": 0.8,
+    "attach_pull": 1.0,
+    "attach_keepoff": 0.7,
+    "branch_angle_deg": 15.0
+  },
+  "notes": "Alley case: two facing walls forming a narrow alley; plants are expected to cling and grow upward in low light."
+}

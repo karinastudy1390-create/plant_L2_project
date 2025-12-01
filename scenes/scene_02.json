@@ -1,0 +1,23 @@
+{
+  "id": "scene_02",
+  "geometry": {
+    "climb_surfaces": [
+      "mesh/wall_01.stl"
+    ],
+    "obstacles": [
+      "mesh/shade_01.stl"
+    ]
+  },
+  "environment": {
+    "sun_csv": "data/Sunlight_scene_02.csv",
+    "wind_csv": null
+  },
+  "params": {
+    "phototropism_wt": 0.7,
+    "up_strength": 0.6,
+    "attach_pull": 0.7,
+    "attach_keepoff": 0.6,
+    "branch_angle_deg": 20.0
+  },
+  "notes": "Shaded case: same wall with a horizontal shading panel in front, reduced effective sunlight."
+}
