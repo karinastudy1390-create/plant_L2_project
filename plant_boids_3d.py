@@ -102,7 +102,7 @@ def load_mesh_points(csv_path: str) -> list[tuple[float, float, float]]:
 
     pts: list[tuple[float, float, float]] = []
     if not p.exists():
-                    print(f"[L3-1][WARN] mesh_csv 資料列無法解析：{row} | {e}")
+        print(f"[L3-1][WARN] mesh_csv 不存在: {p}")
         return pts
 
     try:
