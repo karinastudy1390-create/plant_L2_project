@@ -327,9 +327,9 @@ class PlantAgent3D(Agent):
 
         dist = math.sqrt(max(min_d2, 1e-9))
 
-        # 簡易參數（之後可移到 scene params）
-        mesh_attract_dist = 2.0      # 超過此距離就不吸附
-        mesh_attract_strength = 0.5  # 吸附力大小
+        # 參數讀自 model（預設值做保護）
+        mesh_attract_dist = getattr(self.model, "mesh_attract_dist", 3.0)      # 超過此距離就不吸附
+        mesh_attract_strength = getattr(self.model, "mesh_attract_strength", 0.7)  # 吸附力大小
 
         if dist > mesh_attract_dist or dist <= 1e-9:
             return (0.0, 0.0, 0.0)
@@ -368,7 +368,7 @@ class PlantAgent3D(Agent):
         f_up = v_mul(UP, p.up_strength)
         f_sep = v_mul(v_norm(self.separation_force(neighbors)), p.separation_strength)
         f_climb = self.climbing_force()
-        mesh_wt = 0.7  # 暫時寫死，之後可移到 params
+        mesh_wt = getattr(self.model, "mesh_wt", 0.7)  # 從 scene params 讀 mesh 權重
         f_mesh = v_mul(self.mesh_force(), mesh_wt)   # === 使用 mesh_force 納入合力 ===
 
         # 合力與加速度限制
@@ -511,6 +511,10 @@ class PlantModel3D(Model):
             p.attach_keepoff = prm["attach_keepoff"]
         if "branch_angle_deg" in prm:
             p.branch_angle_deg = prm["branch_angle_deg"]
+        # L3-3: mesh 行為參數 JSON 化
+        self.mesh_attract_dist = float(prm.get("mesh_attract_dist", 3.0))
+        self.mesh_attract_strength = float(prm.get("mesh_attract_strength", 0.7))
+        self.mesh_wt = float(prm.get("mesh_wt", 0.6))
 
         # 初始化種子
         for i in range(p.seed_agents):

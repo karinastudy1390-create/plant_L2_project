@@ -8,7 +8,7 @@
   },
   "environment": {
     "sun_csv": "data/Sunlight_scene_01.csv",
-    "mesh_csv": "data/mesh/wall_mesh_vertices.csv",
+    "mesh_csv": "mesh/wall_mesh_points.csv",
     "wind_csv": null
   },
   "params": {
@@ -16,7 +16,10 @@
     "up_strength": 0.5,
     "attach_pull": 0.8,
     "attach_keepoff": 0.6,
-    "branch_angle_deg": 22.0
+    "branch_angle_deg": 22.0,
+    "mesh_attract_dist": 3.0,
+    "mesh_attract_strength": 0.7,
+    "mesh_wt": 0.6
   },
   "notes": "Base case: single flat wall with original sunlight field."
 }
