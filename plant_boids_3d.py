@@ -298,22 +298,21 @@ class PlantAgent3D(Agent):
                     )
         return f
 
-    # === L3 mesh_force (tuned) START ===
-    def mesh_force(self):
+    # === L3-2: mesh attraction force ===
+    def mesh_force(self) -> tuple[float, float, float]:
         """
-        使用 self.model.mesh_points 的頂點，做一個簡單的「靠近 mesh 立面、但不穿過」的力。
-        - 找到最近的 mesh 頂點
-        - 距離太近時推開；稍遠時有一點吸引靠近立面
+        L3-2: 從 model.mesh_points 中找出最近的 mesh 點，
+        在距離牆面一定範圍內時，給一個吸附力，讓植物往牆面貼近。
         """
         pts = getattr(self.model, "mesh_points", None)
         if not pts:
             return (0.0, 0.0, 0.0)
 
-        px, py, pz = self.pos
-        min_d2 = 1e9
-        nearest_vec = None
+        px, py, pz = self.pos  # agent 目前位置
+        min_d2 = float("inf")
+        nearest = None
 
-        # 暴力搜尋最近頂點
+        # 暴力搜尋最近的 mesh 點
         for (mx, my, mz) in pts:
             dx = mx - px
             dy = my - py
@@ -321,38 +320,29 @@ class PlantAgent3D(Agent):
             d2 = dx * dx + dy * dy + dz * dz
             if d2 < min_d2:
                 min_d2 = d2
-                nearest_vec = (dx, dy, dz)
+                nearest = (dx, dy, dz)
 
-        if nearest_vec is None:
+        if nearest is None:
             return (0.0, 0.0, 0.0)
 
         dist = math.sqrt(max(min_d2, 1e-9))
-        dir_to_mesh = (
-            nearest_vec[0] / dist,
-            nearest_vec[1] / dist,
-            nearest_vec[2] / dist,
-        )
 
-        # 使用 Params3D 內的 mesh 行為權重
-        attach_r = self.model.p.attach_dist
-        attract_w = getattr(self.model.p, "mesh_attract_strength", self.model.p.attach_pull)
-        repulse_w = getattr(self.model.p, "mesh_repulsion_strength", self.model.p.attach_keepoff)
+        # 簡易參數（之後可移到 scene params）
+        mesh_attract_dist = 2.0      # 超過此距離就不吸附
+        mesh_attract_strength = 0.5  # 吸附力大小
 
-        f = (0.0, 0.0, 0.0)
+        if dist > mesh_attract_dist or dist <= 1e-9:
+            return (0.0, 0.0, 0.0)
 
-        # 外圈（1.5R ~ 4R）：被吸向 mesh（模擬往立面靠近）
-        if attach_r * 1.5 < dist < attach_r * 4.0:
-            # 距離越遠，吸引力越弱；靠近 1.5R 時吸引力較強
-            strength = min(1.0, (dist - attach_r * 1.5) / (attach_r * 2.5))
-            f = v_mul(dir_to_mesh, strength * attract_w)
+        dir_to_mesh = (nearest[0] / dist, nearest[1] / dist, nearest[2] / dist)
+        force = v_mul(dir_to_mesh, mesh_attract_strength)
 
-        # 內圈（< R）：太靠近 mesh 時推開，避免穿過表面
-        elif dist < attach_r:
-            strength = (attach_r - dist) / attach_r
-            f = v_mul(dir_to_mesh, -strength * repulse_w)
+        # 限制輸出量，方便觀察
+        if getattr(self, "unique_id", None) == 1:
+            print(f"[L3-2] agent {self.unique_id} mesh_force={force} dist={dist:.3f}")
 
-        return f
-    # === L3 mesh_force (tuned) END ===
+        return force
+    # === End L3-2 ===
 
     # L2/L3：光向力
     def force_phototropism(self):
@@ -378,7 +368,8 @@ class PlantAgent3D(Agent):
         f_up = v_mul(UP, p.up_strength)
         f_sep = v_mul(v_norm(self.separation_force(neighbors)), p.separation_strength)
         f_climb = self.climbing_force()
-        f_mesh = self.mesh_force()   # === 使用 mesh_force 納入合力 ===
+        mesh_wt = 0.7  # 暫時寫死，之後可移到 params
+        f_mesh = v_mul(self.mesh_force(), mesh_wt)   # === 使用 mesh_force 納入合力 ===
 
         # 合力與加速度限制
         accel = v_add(
