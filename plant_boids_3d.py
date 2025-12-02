@@ -344,6 +344,49 @@ class PlantAgent3D(Agent):
         return force
     # === End L3-2 ===
 
+    # === L3-3: mesh collision force ===
+    def mesh_collision_force(self) -> tuple[float, float, float]:
+        """
+        L3-3: 當靠牆太近時，施加推離牆面的力量，避免穿牆。
+        方向：從最近 mesh 點指向 agent。
+        """
+        pts = getattr(self.model, "mesh_points", None)
+        if not pts:
+            return (0.0, 0.0, 0.0)
+
+        px, py, pz = self.pos
+        min_d2 = float("inf")
+        nearest_pt = None
+
+        for (mx, my, mz) in pts:
+            dx = mx - px
+            dy = my - py
+            dz = mz - pz
+            d2 = dx * dx + dy * dy + dz * dz
+            if d2 < min_d2:
+                min_d2 = d2
+                nearest_pt = (mx, my, mz)
+
+        if nearest_pt is None:
+            return (0.0, 0.0, 0.0)
+
+        dist = math.sqrt(max(min_d2, 1e-9))
+        collision_dist = getattr(self.model, "collision_dist", 1.2)
+        collision_strength = getattr(self.model, "collision_strength", 0.7)
+
+        if dist >= collision_dist or dist <= 1e-9:
+            return (0.0, 0.0, 0.0)
+
+        # 從牆面指向 agent 的方向
+        dir_from_mesh = (
+            (px - nearest_pt[0]) / dist,
+            (py - nearest_pt[1]) / dist,
+            (pz - nearest_pt[2]) / dist,
+        )
+        scale = collision_strength * (1.0 - dist / collision_dist)
+        return v_mul(dir_from_mesh, scale)
+    # === End L3-3 ===
+
     # L2/L3：光向力
     def force_phototropism(self):
         sun = getattr(self.model, "current_sun_dir", (0.0, 1.0, 0.0))
@@ -370,11 +413,13 @@ class PlantAgent3D(Agent):
         f_climb = self.climbing_force()
         mesh_wt = getattr(self.model, "mesh_wt", 0.7)  # 從 scene params 讀 mesh 權重
         f_mesh = v_mul(self.mesh_force(), mesh_wt)   # === 使用 mesh_force 納入合力 ===
+        collision_wt = getattr(self.model, "collision_wt", 0.5)
+        f_collision = v_mul(self.mesh_collision_force(), collision_wt)
 
         # 合力與加速度限制
         accel = v_add(
             v_add(f_light, f_up),
-            v_add(v_add(f_sep, f_climb), f_mesh),
+            v_add(v_add(f_sep, f_climb), v_add(f_mesh, f_collision)),
         )
         accel = clamp_vec3(accel, p.max_accel)
 
@@ -515,6 +560,10 @@ class PlantModel3D(Model):
         self.mesh_attract_dist = float(prm.get("mesh_attract_dist", 3.0))
         self.mesh_attract_strength = float(prm.get("mesh_attract_strength", 0.7))
         self.mesh_wt = float(prm.get("mesh_wt", 0.6))
+        # L3-3: mesh 碰撞參數
+        self.collision_dist = float(prm.get("collision_dist", 1.2))
+        self.collision_strength = float(prm.get("collision_strength", 0.7))
+        self.collision_wt = float(prm.get("collision_wt", 0.5))
 
         # 初始化種子
         for i in range(p.seed_agents):
