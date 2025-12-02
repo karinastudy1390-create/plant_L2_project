@@ -4,20 +4,25 @@
     "climb_surfaces": [
       "mesh/wall_01.stl"
     ],
-    "obstacles": [
-      "mesh/shade_01.stl"
-    ]
+    "obstacles": []
   },
   "environment": {
-    "sun_csv": "data/Sunlight_scene_02.csv",
+    "sun_csv": "data/Sunlight_scene_01.csv",
+    "mesh_csv": "data/mesh/wall_mesh_vertices.csv",
     "wind_csv": null
   },
   "params": {
-    "phototropism_wt": 0.7,
-    "up_strength": 0.6,
-    "attach_pull": 0.7,
+    "phototropism_wt": 0.9,
+    "up_strength": 0.5,
+    "attach_pull": 0.8,
     "attach_keepoff": 0.6,
-    "branch_angle_deg": 20.0
+    "branch_angle_deg": 22.0,
+    "mesh_attract_dist": 4.0,
+    "mesh_attract_strength": 1.0,
+    "mesh_wt": 0.9,
+    "collision_dist": 1.0,
+    "collision_strength": 0.6,
+    "collision_wt": 0.3
   },
-  "notes": "Shaded case: same wall with a horizontal shading panel in front, reduced effective sunlight."
+  "notes": "Base case derived: strong cling parameters."
 }
