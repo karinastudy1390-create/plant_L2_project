@@ -1,0 +1,161 @@
+"""
+wall_deform_weights.py
+
+依照植物路徑點對牆面頂點計算「變形權重」並輸出 CSV。
+預設只處理 scene_01；後續可擴充 scene_02 / scene_03 只需調整檔名對應。
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import sys
+from pathlib import Path
+from math import sqrt
+from typing import List, Tuple
+
+# 專案根目錄（所有相對路徑從這裡出發）
+PROJECT_ROOT = Path(__file__).resolve().parent
+
+
+def load_mesh_vertices(csv_path: Path) -> List[Tuple[float, float, float]]:
+    """讀取牆面頂點 CSV，欄位 x,y,z。"""
+    if not csv_path.exists():
+        print(f"[ERROR] mesh vertices CSV 不存在：{csv_path}")
+        return []
+    verts: List[Tuple[float, float, float]] = []
+    with csv_path.open("r", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        next(reader, None)  # 跳過標題
+        for row in reader:
+            if len(row) < 3:
+                continue
+            try:
+                x, y, z = map(float, row[:3])
+                verts.append((x, y, z))
+            except Exception as e:
+                print(f"[WARN] 無法解析頂點列：{row} | {e}")
+    print(f"[OK] 載入 mesh 頂點 {len(verts)} 筆")
+    return verts
+
+
+def load_plant_points(csv_path: Path, max_step: int) -> List[Tuple[float, float, float]]:
+    """讀取植物路徑 CSV，僅保留 step <= max_step 的 (x,y,z)。"""
+    if not csv_path.exists():
+        print(f"[ERROR] 植物路徑 CSV 不存在：{csv_path}")
+        return []
+    pts: List[Tuple[float, float, float]] = []
+    with csv_path.open("r", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            try:
+                step = int(row.get("step", 0))
+            except Exception:
+                continue
+            if step > max_step:
+                continue
+            try:
+                x = float(row.get("x", 0.0))
+                y = float(row.get("y", 0.0))
+                z = float(row.get("z", 0.0))
+                pts.append((x, y, z))
+            except Exception as e:
+                print(f"[WARN] 無法解析路徑列：{row} | {e}")
+    print(f"[OK] 載入植物點 {len(pts)} 筆 (step <= {max_step})")
+    return pts
+
+
+def compute_weights(
+    mesh_vertices: List[Tuple[float, float, float]],
+    plant_points: List[Tuple[float, float, float]],
+    influence_radius: float,
+) -> List[Tuple[float, float, float, float]]:
+    """
+    為每個 mesh 頂點計算最近距離與線性衰減的權重。
+    weight = (R - d_min) / R  (d_min < R)；否則 0。
+    """
+    results: List[Tuple[float, float, float, float]] = []
+    if not mesh_vertices:
+        return results
+    if not plant_points:
+        # 沒有植物點，全部 weight = 0
+        for (x, y, z) in mesh_vertices:
+            results.append((x, y, z, 0.0))
+        return results
+
+    R = max(1e-9, influence_radius)
+    for (mx, my, mz) in mesh_vertices:
+        d_min = float("inf")
+        for (px, py, pz) in plant_points:
+            dx = mx - px
+            dy = my - py
+            dz = mz - pz
+            d2 = dx * dx + dy * dy + dz * dz
+            if d2 < d_min:
+                d_min = d2
+        d = sqrt(max(d_min, 0.0))
+        if d >= R:
+            w = 0.0
+        else:
+            w = (R - d) / R
+        results.append((mx, my, mz, w))
+    return results
+
+
+def write_weights_csv(out_path: Path, rows: List[Tuple[float, float, float, float]]):
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["x", "y", "z", "weight"])
+        writer.writerows(rows)
+    print(f"[OK] 輸出 {len(rows)} 筆 -> {out_path}")
+
+
+def resolve_scene_paths(scene_id: str):
+    """
+    目前只處理 scene_01；若要擴充，可在此依 scene_id 切換對應檔名。
+    """
+    mesh_csv = PROJECT_ROOT / "data" / "mesh" / "wall_mesh_vertices.csv"
+    plant_csv = PROJECT_ROOT / "output" / f"plant_paths_3d_{scene_id}_env.csv"
+    return mesh_csv, plant_csv
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Compute wall mesh deform weights from plant paths.")
+    parser.add_argument("--scene", type=str, default="scene_01", help="場景 ID（預留未來擴充 scene_02/scene_03）")
+    parser.add_argument("--max-step", type=int, default=73, help="只使用 step <= max_step 的植物點")
+    parser.add_argument("--influence-radius", type=float, default=3.0, help="距離影響半徑 R，線性衰減權重")
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    scene_id = args.scene
+    max_step = args.max_step
+    influence_radius = args.influence_radius
+
+    mesh_csv, plant_csv = resolve_scene_paths(scene_id)
+
+    # 檔案存在檢查
+    missing = []
+    if not mesh_csv.exists():
+        missing.append(str(mesh_csv))
+    if not plant_csv.exists():
+        missing.append(str(plant_csv))
+    if missing:
+        print("[ERROR] 找不到必要檔案：")
+        for p in missing:
+            print(f"  - {p}")
+        sys.exit(1)
+
+    mesh_vertices = load_mesh_vertices(mesh_csv)
+    plant_points = load_plant_points(plant_csv, max_step)
+
+    weights = compute_weights(mesh_vertices, plant_points, influence_radius)
+
+    out_name = f"wall_mesh_vertices_weights_{scene_id}_step_{max_step}.csv"
+    out_path = PROJECT_ROOT / "output" / out_name
+    write_weights_csv(out_path, weights)
+
+
+if __name__ == "__main__":
+    main()
