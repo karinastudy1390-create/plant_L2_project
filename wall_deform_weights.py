@@ -15,6 +15,10 @@ from typing import List, Tuple
 
 # 專案根目錄（所有相對路徑從這裡出發）
 PROJECT_ROOT = Path(__file__).resolve().parent
+# L3-4：預設距離權重設定，可視需求改為 argparse 參數
+NEAR_RADIUS = 80.0
+MIN_WEIGHT = 0.0
+MAX_WEIGHT = 1.0
 
 
 def load_mesh_vertices(csv_path: Path) -> List[Tuple[float, float, float]]:
@@ -67,37 +71,55 @@ def load_plant_points(csv_path: Path, max_step: int) -> List[Tuple[float, float,
 def compute_weights(
     mesh_vertices: List[Tuple[float, float, float]],
     plant_points: List[Tuple[float, float, float]],
-    influence_radius: float,
+    radius: float = NEAR_RADIUS,
+    min_weight: float = MIN_WEIGHT,
+    max_weight: float = MAX_WEIGHT,
 ) -> List[Tuple[float, float, float, float]]:
     """
-    為每個 mesh 頂點計算最近距離與線性衰減的權重。
-    weight = (R - d_min) / R  (d_min < R)；否則 0。
+    L3-4: 依照最近植物距離給予權重（線性衰減）。
+    - 無植物點：全部 0
+    - d >= radius：weight = 0
+    - 其他：weight = 1 - d/radius，再夾在 [min_weight, max_weight]
     """
     results: List[Tuple[float, float, float, float]] = []
     if not mesh_vertices:
-        return results
-    if not plant_points:
-        # 沒有植物點，全部 weight = 0
-        for (x, y, z) in mesh_vertices:
-            results.append((x, y, z, 0.0))
+        print("[L3-4] mesh_vertices 為空，略過計算")
         return results
 
-    R = max(1e-9, influence_radius)
-    for (mx, my, mz) in mesh_vertices:
-        d_min = float("inf")
+    if not plant_points:
+        print("[L3-4] plant_points 為空，所有頂點 weight=0")
+        for (vx, vy, vz) in mesh_vertices:
+            results.append((vx, vy, vz, 0.0))
+        return results
+
+    R = max(1e-9, radius)
+    summary: List[Tuple[float, float]] = []
+
+    for (vx, vy, vz) in mesh_vertices:
+        min_d2 = float("inf")
         for (px, py, pz) in plant_points:
-            dx = mx - px
-            dy = my - py
-            dz = mz - pz
-            d2 = dx * dx + dy * dy + dz * dz
-            if d2 < d_min:
-                d_min = d2
-        d = sqrt(max(d_min, 0.0))
+            d2 = (px - vx) * (px - vx) + (py - vy) * (py - vy) + (pz - vz) * (pz - vz)
+            if d2 < min_d2:
+                min_d2 = d2
+        d = sqrt(max(min_d2, 0.0))
+
         if d >= R:
             w = 0.0
         else:
-            w = (R - d) / R
-        results.append((mx, my, mz, w))
+            w = 1.0 - d / R
+
+        # 夾住 min/max
+        w = max(min_weight, min(max_weight, w))
+        results.append((vx, vy, vz, w))
+
+        if len(summary) < 5:
+            summary.append((d, w))
+
+    print(f"[L3-4] mesh vertices = {len(mesh_vertices)}, plant points = {len(plant_points)}")
+    if summary:
+        print("[L3-4] 前幾個頂點距離/權重範例：")
+        for i, (d, w) in enumerate(summary):
+            print(f"  idx={i} d={d:.3f} w={w:.3f}")
     return results
 
 
@@ -123,7 +145,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Compute wall mesh deform weights from plant paths.")
     parser.add_argument("--scene", type=str, default="scene_01", help="場景 ID（預留未來擴充 scene_02/scene_03）")
     parser.add_argument("--max-step", type=int, default=73, help="只使用 step <= max_step 的植物點")
-    parser.add_argument("--influence-radius", type=float, default=3.0, help="距離影響半徑 R，線性衰減權重")
+    parser.add_argument("--influence-radius", type=float, default=NEAR_RADIUS, help="距離影響半徑 R，線性衰減權重")
     return parser.parse_args()
 
 
@@ -150,7 +172,13 @@ def main():
     mesh_vertices = load_mesh_vertices(mesh_csv)
     plant_points = load_plant_points(plant_csv, max_step)
 
-    weights = compute_weights(mesh_vertices, plant_points, influence_radius)
+    weights = compute_weights(
+        mesh_vertices,
+        plant_points,
+        radius=influence_radius,
+        min_weight=MIN_WEIGHT,
+        max_weight=MAX_WEIGHT,
+    )
 
     out_name = f"wall_mesh_vertices_weights_{scene_id}_step_{max_step}.csv"
     out_path = PROJECT_ROOT / "output" / out_name
