@@ -16,7 +16,7 @@ from typing import List, Tuple
 # 專案根目錄（所有相對路徑從這裡出發）
 PROJECT_ROOT = Path(__file__).resolve().parent
 # L3-4：預設距離權重設定，可視需求改為 argparse 參數
-NEAR_RADIUS = 80.0
+NEAR_RADIUS = 250.0
 MIN_WEIGHT = 0.0
 MAX_WEIGHT = 1.0
 
@@ -76,10 +76,9 @@ def compute_weights(
     max_weight: float = MAX_WEIGHT,
 ) -> List[Tuple[float, float, float, float]]:
     """
-    L3-4: 依照最近植物距離給予權重（線性衰減）。
-    - 無植物點：全部 0
-    - d >= radius：weight = 0
-    - 其他：weight = 1 - d/radius，再夾在 [min_weight, max_weight]
+    L3-4: 使用鄰近植物點的加權和，之後全場正規化到 [0,1]。
+    - 影響半徑 radius 內的植物點，影響力為 (1 - d/R)^2；累加為 w_sum
+    - 全部 w_sum 以 max_w 正規化，避免全部被吃成 0
     """
     results: List[Tuple[float, float, float, float]] = []
     if not mesh_vertices:
@@ -93,33 +92,38 @@ def compute_weights(
         return results
 
     R = max(1e-9, radius)
-    summary: List[Tuple[float, float]] = []
+    w_sums: List[float] = []
 
+    # 先計算每個頂點的 w_sum
     for (vx, vy, vz) in mesh_vertices:
-        min_d2 = float("inf")
+        w_sum = 0.0
         for (px, py, pz) in plant_points:
             d2 = (px - vx) * (px - vx) + (py - vy) * (py - vy) + (pz - vz) * (pz - vz)
-            if d2 < min_d2:
-                min_d2 = d2
-        d = sqrt(max(min_d2, 0.0))
+            d = sqrt(max(d2, 0.0))
+            if d <= R:
+                w_sum += (1.0 - d / R) ** 2  # 距離越近貢獻越大
+        w_sums.append(w_sum)
 
-        if d >= R:
-            w = 0.0
-        else:
-            w = 1.0 - d / R
+    max_w = max(w_sums) if w_sums else 0.0
+    if max_w <= 1e-12:
+        print("[L3-4] 所有 w_sum = 0，輸出 weight 全為 0")
+        for (vx, vy, vz) in mesh_vertices:
+            results.append((vx, vy, vz, 0.0))
+        return results
 
-        # 夾住 min/max
-        w = max(min_weight, min(max_weight, w))
+    summary: List[Tuple[float, float]] = []
+    for (vx, vy, vz), w_sum in zip(mesh_vertices, w_sums):
+        w = w_sum / max_w  # 全場正規化
+        w = max(min_weight, min(max_weight, w))  # 夾住範圍
         results.append((vx, vy, vz, w))
-
         if len(summary) < 5:
-            summary.append((d, w))
+            summary.append((w_sum, w))
 
     print(f"[L3-4] mesh vertices = {len(mesh_vertices)}, plant points = {len(plant_points)}")
     if summary:
-        print("[L3-4] 前幾個頂點距離/權重範例：")
-        for i, (d, w) in enumerate(summary):
-            print(f"  idx={i} d={d:.3f} w={w:.3f}")
+        print("[L3-4] 前幾個頂點 w_sum/weight 範例：")
+        for i, (ws, w) in enumerate(summary):
+            print(f"  idx={i} w_sum={ws:.6f} weight={w:.3f}")
     return results
 
 
