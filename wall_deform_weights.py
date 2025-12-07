@@ -19,6 +19,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_DEFORMATION_RADIUS = 250.0  # TODO: 改為由場景/設定讀取
 MIN_WEIGHT = 0.0
 MAX_WEIGHT = 1.0
+# 變形方向與尺度（目前固定往 +Z，之後可接 GH/config）
+DEFORM_DIRECTION = (0.0, 0.0, 1.0)
+DEFORM_SCALE = 1.0
 
 
 def map_distance_to_weight(distance: float, radius: float) -> float:
@@ -156,8 +159,12 @@ def write_weights_csv(out_path: Path, rows: List[Tuple[float, float, float, floa
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["x", "y", "z", "weight"])
-        writer.writerows(rows)
+        writer.writerow(["x", "y", "z", "x_deformed", "y_deformed", "z_deformed", "weight"])
+        for (x, y, z, w) in rows:
+            dx = DEFORM_DIRECTION[0] * w * DEFORM_SCALE
+            dy = DEFORM_DIRECTION[1] * w * DEFORM_SCALE
+            dz = DEFORM_DIRECTION[2] * w * DEFORM_SCALE
+            writer.writerow([x, y, z, x + dx, y + dy, z + dz, w])
     print(f"[OK] 輸出 {len(rows)} 筆 -> {out_path}")
 
 
