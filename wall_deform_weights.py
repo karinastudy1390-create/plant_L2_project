@@ -127,10 +127,12 @@ def compute_weights(
         return results
 
     summary: List[Tuple[float, float]] = []
+    weights: List[float] = []
     for (vx, vy, vz), w_sum in zip(mesh_vertices, w_sums):
         w = w_sum / max_w  # 全場正規化
         w = max(min_weight, min(max_weight, w))  # 夾住範圍
         results.append((vx, vy, vz, w))
+        weights.append(w)
         if len(summary) < 5:
             summary.append((w_sum, w))
 
@@ -140,12 +142,13 @@ def compute_weights(
         for i, (ws, w) in enumerate(summary):
             print(f"  idx={i} w_sum={ws:.6f} weight={w:.3f}")
     # 權重統計
-    weights_only = [w for (_, _, _, w) in results]
-    if weights_only:
-        min_w = min(weights_only)
-        max_w = max(weights_only)
-        avg_w = sum(weights_only) / len(weights_only)
+    if weights:
+        min_w = min(weights)
+        max_w = max(weights)
+        avg_w = sum(weights) / len(weights)
         print(f"[L3-4] vertex weight stats: min={min_w:.3f}, max={max_w:.3f}, avg={avg_w:.3f}")
+    else:
+        print("[L3-4] no weights computed (weights list is empty)")
     return results
 
 
