@@ -156,15 +156,19 @@ def compute_weights(
 
 
 def write_weights_csv(out_path: Path, rows: List[Tuple[float, float, float, float]]):
+    """
+    輸出包含原始/變形後頂點與權重的 CSV，欄位順序明確，方便 GH 使用。
+    欄位：vertex_id, x, y, z, x_deformed, y_deformed, z_deformed, weight
+    """
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["x", "y", "z", "x_deformed", "y_deformed", "z_deformed", "weight"])
-        for (x, y, z, w) in rows:
+        writer.writerow(["vertex_id", "x", "y", "z", "x_deformed", "y_deformed", "z_deformed", "weight"])
+        for idx, (x, y, z, w) in enumerate(rows):
             dx = DEFORM_DIRECTION[0] * w * DEFORM_SCALE
             dy = DEFORM_DIRECTION[1] * w * DEFORM_SCALE
             dz = DEFORM_DIRECTION[2] * w * DEFORM_SCALE
-            writer.writerow([x, y, z, x + dx, y + dy, z + dz, w])
+            writer.writerow([idx, x, y, z, x + dx, y + dy, z + dz, w])
     print(f"[OK] 輸出 {len(rows)} 筆 -> {out_path}")
 
 
