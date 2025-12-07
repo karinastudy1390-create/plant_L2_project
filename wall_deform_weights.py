@@ -16,9 +16,23 @@ from typing import List, Tuple
 # 專案根目錄（所有相對路徑從這裡出發）
 PROJECT_ROOT = Path(__file__).resolve().parent
 # L3-4：預設距離權重設定，可視需求改為 argparse 參數
-NEAR_RADIUS = 250.0
+DEFAULT_DEFORMATION_RADIUS = 250.0  # TODO: 改為由場景/設定讀取
 MIN_WEIGHT = 0.0
 MAX_WEIGHT = 1.0
+
+
+def map_distance_to_weight(distance: float, radius: float) -> float:
+    """
+    將距離映射到 [0,1] 權重；距離越近權重越大。
+    - radius: 影響半徑 R，超過 R 則為 0
+    """
+    if radius <= 0:
+        return 0.0
+    if distance < 0:
+        distance = 0.0
+    if distance >= radius:
+        return 0.0
+    return 1.0 - (distance / radius)
 
 
 def load_mesh_vertices(csv_path: Path) -> List[Tuple[float, float, float]]:
@@ -71,13 +85,13 @@ def load_plant_points(csv_path: Path, max_step: int) -> List[Tuple[float, float,
 def compute_weights(
     mesh_vertices: List[Tuple[float, float, float]],
     plant_points: List[Tuple[float, float, float]],
-    radius: float = NEAR_RADIUS,
+    radius: float = DEFAULT_DEFORMATION_RADIUS,
     min_weight: float = MIN_WEIGHT,
     max_weight: float = MAX_WEIGHT,
 ) -> List[Tuple[float, float, float, float]]:
     """
     L3-4: 使用鄰近植物點的加權和，之後全場正規化到 [0,1]。
-    - 影響半徑 radius 內的植物點，影響力為 (1 - d/R)^2；累加為 w_sum
+    - 影響半徑 radius 內的植物點，影響力為 map_distance_to_weight(d, R)^2；累加為 w_sum
     - 全部 w_sum 以 max_w 正規化，避免全部被吃成 0
     """
     results: List[Tuple[float, float, float, float]] = []
@@ -100,8 +114,9 @@ def compute_weights(
         for (px, py, pz) in plant_points:
             d2 = (px - vx) * (px - vx) + (py - vy) * (py - vy) + (pz - vz) * (pz - vz)
             d = sqrt(max(d2, 0.0))
-            if d <= R:
-                w_sum += (1.0 - d / R) ** 2  # 距離越近貢獻越大
+            base_w = map_distance_to_weight(d, R)
+            if base_w > 0.0:
+                w_sum += base_w * base_w  # 距離越近貢獻越大（平方讓近距離更突出）
         w_sums.append(w_sum)
 
     max_w = max(w_sums) if w_sums else 0.0
@@ -124,6 +139,13 @@ def compute_weights(
         print("[L3-4] 前幾個頂點 w_sum/weight 範例：")
         for i, (ws, w) in enumerate(summary):
             print(f"  idx={i} w_sum={ws:.6f} weight={w:.3f}")
+    # 權重統計
+    weights_only = [w for (_, _, _, w) in results]
+    if weights_only:
+        min_w = min(weights_only)
+        max_w = max(weights_only)
+        avg_w = sum(weights_only) / len(weights_only)
+        print(f"[L3-4] vertex weight stats: min={min_w:.3f}, max={max_w:.3f}, avg={avg_w:.3f}")
     return results
 
 
@@ -149,7 +171,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Compute wall mesh deform weights from plant paths.")
     parser.add_argument("--scene", type=str, default="scene_01", help="場景 ID（預留未來擴充 scene_02/scene_03）")
     parser.add_argument("--max-step", type=int, default=73, help="只使用 step <= max_step 的植物點")
-    parser.add_argument("--influence-radius", type=float, default=NEAR_RADIUS, help="距離影響半徑 R，線性衰減權重")
+    parser.add_argument("--influence-radius", type=float, default=DEFAULT_DEFORMATION_RADIUS, help="距離影響半徑 R，線性衰減權重")
     return parser.parse_args()
 
 
