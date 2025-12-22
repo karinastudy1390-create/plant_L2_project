@@ -1,10 +1,11 @@
 """
 wall_deform_weights.py
-
-依照植物路徑點對牆面頂點計算「變形權重」並輸出 CSV。
-預設只處理 scene_01；後續可擴充 scene_02 / scene_03 只需調整檔名對應。
+...（你原本的檔頭註解可留）
 """
+
 from __future__ import annotations
+
+print("RUNNING:", __file__)
 
 import argparse
 import csv
