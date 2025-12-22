@@ -160,15 +160,37 @@ def write_weights_csv(out_path: Path, rows: List[Tuple[float, float, float, floa
     輸出包含原始/變形後頂點與權重的 CSV，欄位順序明確，方便 GH 使用。
     欄位：vertex_id, x, y, z, x_deformed, y_deformed, z_deformed, weight
     """
+    # 防呆檢查：前 5 筆若 x ~ 0..4 且 y,z ~ 0，極可能把 vertex_id 寫進 x
+    sample_n = min(len(rows), 5)
+    sample = rows[:sample_n]
+    suspicious = (
+        sample_n > 0
+        and all(
+            abs(x - i) < 1e-6 and abs(y) < 1e-6 and abs(z) < 1e-6
+            for i, (x, y, z, _) in enumerate(sample)
+        )
+    )
+    if suspicious:
+        print("[ERROR] x 欄位疑似寫成 vertex_id（前 5 筆呈現 0,1,2... 且 y,z 為 0）")
+        sys.exit(1)
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["vertex_id", "x", "y", "z", "x_deformed", "y_deformed", "z_deformed", "weight"])
+        preview_rows = []
         for idx, (x, y, z, w) in enumerate(rows):
             dx = DEFORM_DIRECTION[0] * w * DEFORM_SCALE
             dy = DEFORM_DIRECTION[1] * w * DEFORM_SCALE
             dz = DEFORM_DIRECTION[2] * w * DEFORM_SCALE
-            writer.writerow([idx, x, y, z, x + dx, y + dy, z + dz, w])
+            x_def, y_def, z_def = x + dx, y + dy, z + dz
+            writer.writerow([idx, x, y, z, x_def, y_def, z_def, w])
+            if len(preview_rows) < 3:
+                preview_rows.append((idx, x, y, z, x_def, y_def, z_def, w))
+        if preview_rows:
+            print("[L3-4] preview (first rows):")
+            for r in preview_rows:
+                print(f"  {r}")
     print(f"[OK] 輸出 {len(rows)} 筆 -> {out_path}")
 
 
