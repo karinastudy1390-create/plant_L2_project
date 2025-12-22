@@ -5,8 +5,6 @@ wall_deform_weights.py
 
 from __future__ import annotations
 
-print("RUNNING:", __file__)
-
 import argparse
 import csv
 import sys
@@ -39,25 +37,80 @@ def map_distance_to_weight(distance: float, radius: float) -> float:
     return 1.0 - (distance / radius)
 
 
-def load_mesh_vertices(csv_path: Path) -> List[Tuple[float, float, float]]:
-    """讀取牆面頂點 CSV，欄位 x,y,z。"""
-    if not csv_path.exists():
-        print(f"[ERROR] mesh vertices CSV 不存在：{csv_path}")
-        return []
-    verts: List[Tuple[float, float, float]] = []
-    with csv_path.open("r", encoding="utf-8") as f:
+def read_mesh_vertices_csv(path: Path) -> List[Tuple[float, float, float]]:
+    """
+    讀取 mesh 頂點，支援兩種 header：
+    A) x,y,z
+    B) vertex_id,x,y,z（需 0..n-1 連續）
+    """
+    if not path.exists():
+        raise FileNotFoundError(f"mesh vertices CSV 不存在：{path}")
+
+    with path.open("r", encoding="utf-8") as f:
         reader = csv.reader(f)
-        next(reader, None)  # 跳過標題
-        for row in reader:
-            if len(row) < 3:
-                continue
-            try:
-                x, y, z = map(float, row[:3])
+        try:
+            header = next(reader)
+        except StopIteration:
+            raise ValueError("mesh CSV 為空")
+
+        header_lower = [h.strip().lower() for h in header]
+        has_vid = header_lower[:4] == ["vertex_id", "x", "y", "z"]
+        has_xyz = header_lower[:3] == ["x", "y", "z"]
+
+        verts: List[Tuple[float, float, float]] = []
+
+        if has_vid:
+            tmp: List[Tuple[int, float, float, float]] = []
+            for row in reader:
+                if len(row) < 4:
+                    continue
+                try:
+                    vid = int(row[0])
+                    x, y, z = map(float, row[1:4])
+                    tmp.append((vid, x, y, z))
+                except Exception as e:
+                    raise ValueError(f"無法解析頂點列（帶 vertex_id）：{row} | {e}")
+            # 檢查 0..n-1 連續
+            tmp.sort(key=lambda t: t[0])
+            for i, (vid, x, y, z) in enumerate(tmp):
+                if vid != i:
+                    raise ValueError(f"vertex_id 不連續或未從 0 開始：期待 {i} 得到 {vid}")
                 verts.append((x, y, z))
-            except Exception as e:
-                print(f"[WARN] 無法解析頂點列：{row} | {e}")
-    print(f"[OK] 載入 mesh 頂點 {len(verts)} 筆")
+        elif has_xyz:
+            for row in reader:
+                if len(row) < 3:
+                    continue
+                try:
+                    x, y, z = map(float, row[:3])
+                    verts.append((x, y, z))
+                except Exception as e:
+                    raise ValueError(f"無法解析頂點列：{row} | {e}")
+        else:
+            raise ValueError(f"未知 header（需 x,y,z 或 vertex_id,x,y,z）：{header}")
+
+    # 印前 5 筆 sample
+    for i, (x, y, z) in enumerate(verts[:5]):
+        print(f"[MESH CSV SAMPLE] id={i} x={x} y={y} z={z}")
+
+    # 自檢：前 20 筆若 x ~ 0..19 且 y,z ~ 0，給警告
+    check_n = min(len(verts), 20)
+    if check_n > 0 and all(
+        abs(verts[i][0] - i) < 1e-6 and abs(verts[i][1]) < 1e-6 and abs(verts[i][2]) < 1e-6
+        for i in range(check_n)
+    ):
+        print("[WARN] Mesh CSV x looks like vertex_id sequence; check GH exporter wall_mesh_vertices.csv")
+
+    print(f"[OK] 讀入 mesh 頂點 {len(verts)} 筆")
     return verts
+
+
+def load_mesh_vertices(csv_path: Path) -> List[Tuple[float, float, float]]:
+    """兼容舊名，實際使用新版 read_mesh_vertices_csv。"""
+    try:
+        return read_mesh_vertices_csv(csv_path)
+    except Exception as e:
+        print(f"[ERROR] 讀取 mesh 頂點失敗：{e}")
+        return []
 
 
 def load_plant_points(csv_path: Path, max_step: int) -> List[Tuple[float, float, float]]:
@@ -180,18 +233,29 @@ def write_weights_csv(out_path: Path, rows: List[Tuple[float, float, float, floa
         writer = csv.writer(f)
         writer.writerow(["vertex_id", "x", "y", "z", "x_deformed", "y_deformed", "z_deformed", "weight"])
         preview_rows = []
+        # 嚴格防呆：寫出前再檢查 x 是否像 0..n-1
+        check_n = min(len(rows), 20)
+        if check_n > 0 and all(
+            abs(rows[i][0] - i) < 1e-6 and abs(rows[i][1]) < 1e-6 and abs(rows[i][2]) < 1e-6
+            for i in range(check_n)
+        ):
+            raise RuntimeError("x 欄位疑似寫成 vertex_id（輸出前檢查失敗）")
+
         for idx, (x, y, z, w) in enumerate(rows):
             dx = DEFORM_DIRECTION[0] * w * DEFORM_SCALE
             dy = DEFORM_DIRECTION[1] * w * DEFORM_SCALE
             dz = DEFORM_DIRECTION[2] * w * DEFORM_SCALE
             x_def, y_def, z_def = x + dx, y + dy, z + dz
             writer.writerow([idx, x, y, z, x_def, y_def, z_def, w])
-            if len(preview_rows) < 3:
+            if len(preview_rows) < 5:
                 preview_rows.append((idx, x, y, z, x_def, y_def, z_def, w))
         if preview_rows:
             print("[L3-4] preview (first rows):")
             for r in preview_rows:
-                print(f"  {r}")
+                print(
+                    f"  [OUT CSV SAMPLE] id={r[0]} x={r[1]} y={r[2]} z={r[3]} "
+                    f"xd={r[4]} yd={r[5]} zd={r[6]} w={r[7]}"
+                )
     print(f"[OK] 輸出 {len(rows)} 筆 -> {out_path}")
 
 
